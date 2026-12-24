@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI Motion Studio — Health Monitor</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: rgba(14, 14, 18, 0.85);
+      --surface-2: rgba(24, 24, 32, 0.92);
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f4f4f6;
+      --muted: #9b9ba8;
+      --accent: #3b82f6;
+      --accent-2: #8b5cf6;
+      --accent-3: #06b6d4;
+      --danger: #ef4444;
+      --warn: #eab308;
+      --ok: #22c55e;
+      --code-bg: #07070a;
+      --blob-opacity: 0.28;
+    }
+
+    body[data-theme="emerald"] { --accent: #10b981; --accent-2: #06b6d4; --accent-3: #84cc16; }
+    body[data-theme="crimson"] { --accent: #f43f5e; --accent-2: #a855f7; --accent-3: #f97316; }
+    body[data-theme="stealth"] { --accent: #71717a; --accent-2: #52525b; --accent-3: #3f3f46; --blob-opacity: 0; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      height: 100dvh; display: flex; flex-direction: column; overflow: hidden; position: relative;
+    }
+
+    .bg-fx { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background-image: radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px); background-size: 28px 28px; }
+    .blob { position: absolute; border-radius: 50%; filter: blur(88px); opacity: var(--blob-opacity); transition: background 0.5s ease, opacity 0.5s ease; animation: floatBlob 18s ease-in-out infinite alternate; }
+    .blob-1 { width: 340px; height: 340px; background: var(--accent); top: -120px; right: -80px; }
+    .blob-2 { width: 300px; height: 300px; background: var(--accent-2); bottom: 40px; left: -100px; animation-delay: -6s; animation-duration: 22s; }
+    .blob-3 { width: 240px; height: 240px; background: var(--accent-3); top: 40%; left: 35%; opacity: calc(var(--blob-opacity) * 0.55); animation-delay: -11s; animation-duration: 26s; }
+    @keyframes floatBlob { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(28px, -22px) scale(1.12); } 100% { transform: translate(-24px, 26px) scale(0.96); } }
+
+    header { position: relative; z-index: 10; height: 60px; background: rgba(8, 8, 12, 0.74); backdrop-filter: blur(18px); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; flex-shrink: 0; gap: 6px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 0.96rem; min-width: 0; }
+    .brand span.title-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .orb { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 0 14px var(--accent); transition: transform 0.25s ease, box-shadow 0.25s ease; }
+    body.is-thinking .orb { animation: orbPulse 1s ease-in-out infinite; box-shadow: 0 0 24px var(--accent-2); }
+    @keyframes orbPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.55); } }
+
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .icon-btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 0.96rem; cursor: pointer; transition: transform 0.2s cubic-bezier(.22,1,.36,1), border-color 0.2s, background 0.2s; }
+    .icon-btn:active { transform: scale(0.86); }
+    .icon-btn.active { border-color: var(--accent); background: rgba(59, 130, 246, 0.22); }
+
+    .provider-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 0.7rem; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); padding: 5px 9px; border-radius: 99px; white-space: nowrap; }
+    .health-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+    .health-dot.warn { background: var(--warn); }
+    .health-dot.err { background: var(--danger); }
+
+    .drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); backdrop-filter: blur(5px); z-index: 40; display: none; }
+    .drawer-backdrop.open { display: block; animation: fadeIn 0.2s ease; }
+    .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(310px, 84vw); background: #0b0b10; border-left: 1px solid var(--border); z-index: 45; display: flex; flex-direction: column; padding: 14px; gap: 10px; transform: translateX(100%); transition: transform 0.28s cubic-bezier(.22,1,.36,1); }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; }
+    .drawer-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .chat-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid transparent; cursor: pointer; font-size: 0.86rem; }
+    .chat-item.active { border-color: var(--accent); background: rgba(59,130,246,0.14); }
+    .chat-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .chat-item-del { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+    .chat-item-del:hover { color: var(--danger); }
+
+    #chat { position: relative; z-index: 5; flex: 1; overflow-y: auto; padding: 18px 14px 26px; display: flex; flex-direction: column; gap: 14px; scroll-behavior: smooth; }
+    .welcome { margin: auto; text-align: center; max-width: 350px; color: var(--muted); animation: msgIn 0.55s cubic-bezier(.22,1,.36,1) both; }
+    .welcome-icon { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 22px; display: grid; place-items: center; font-size: 1.8rem; background: linear-gradient(135deg, rgba(59,130,246,0.22), rgba(139,92,246,0.22)); border: 1px solid rgba(255,255,255,0.12); animation: floatIcon 4s ease-in-out infinite; }
+    @keyframes floatIcon { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+    .welcome h2 { font-size: 1.45rem; margin-bottom: 8px; background: linear-gradient(90deg, #fff, #93c5fd, #c4b5fd); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+    .msg { max-width: 88%; padding: 12px 16px; border-radius: 20px; line-height: 1.65; font-size: 0.95rem; word-wrap: break-word; animation: msgIn 0.35s cubic-bezier(.22,1,.36,1) both; }
+    @keyframes msgIn { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .msg.user { align-self: flex-start; white-space: pre-wrap; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-bottom-right-radius: 6px; box-shadow: 0 10px 26px rgba(0,0,0,0.35); }
+    .msg.ai { align-self: flex-end; background: var(--surface); backdrop-filter: blur(16px); border: 1px solid var(--border); border-bottom-left-radius: 6px; }
+    .msg.ai.streaming { border-color: transparent; background: linear-gradient(rgba(12,12,16,0.92), rgba(12,12,16,0.92)) padding-box, linear-gradient(120deg, var(--accent), var(--accent-2), var(--accent-3), var(--accent)) border-box; background-size: 100% 100%, 260% 260%; animation: msgIn 0.3s ease both, borderFlow 2.2s linear infinite; }
+    @keyframes borderFlow { 0% { background-position: 0 0, 0% 50%; } 100% { background-position: 0 0, 200% 50%; } }
+
+    .md-content { white-space: normal; }
+    .md-content p { margin: 0 0 8px; }
+    .md-content p:last-child { margin-bottom: 0; }
+    .md-content h1, .md-content h2, .md-content h3 { margin: 12px 0 6px; line-height: 1.35; font-weight: 700; color: #fff; }
+    .md-content h1 { font-size: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+    .md-content h2 { font-size: 1.12rem; color: #93c5fd; }
+    .md-content h3 { font-size: 1rem; color: #c4b5fd; }
+    .md-content ul, .md-content ol { margin: 6px 0 10px; padding-right: 20px; }
+    .md-content li { margin: 3px 0; }
+    .md-content blockquote { border-right: 3px solid var(--accent-2); background: rgba(139,92,246,0.1); padding: 6px 12px; margin: 8px 0; border-radius: 8px; color: #d4d4dc; }
+    .md-content code.inline-code { direction: ltr; unicode-bidi: embed; background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: #7dd3fc; padding: 1px 6px; border-radius: 6px; font-family: ui-monospace, monospace; font-size: 0.86em; }
+    .code-block { margin: 10px 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; direction: ltr; text-align: left; }
+    .code-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: rgba(255,255,255,0.05); border-bottom: 1px solid var(--border); font-size: 0.74rem; color: var(--muted); font-family: ui-monospace, monospace; }
+    .copy-code-btn { background: transparent; border: 1px solid var(--border); color: var(--text); font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; cursor: pointer; }
+    .code-block pre { margin: 0; padding: 10px 12px; overflow-x: auto; font-family: ui-monospace, monospace; font-size: 0.84rem; line-height: 1.55; color: #e4e4e7; }
+    .table-wrap { margin: 10px 0; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    .md-content table { width: 100%; border-collapse: collapse; font-size: 0.86rem; background: var(--code-bg); }
+    .md-content th, .md-content td { padding: 8px 11px; border-bottom: 1px solid var(--border); text-align: right; }
+    .md-content th { background: rgba(255,255,255,0.05); color: #93c5fd; font-weight: 700; }
+    .md-content tr:last-child td { border-bottom: none; }
+    .md-content hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+    .caret::after { content: "▍"; display: inline-block; margin-right: 2px; color: #60a5fa; animation: blink 0.75s steps(1) infinite; }
+    @keyframes blink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+
+    .thinking-bubble { align-self: flex-end; display: inline-flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 20px; border-bottom-left-radius: 6px; background: var(--surface-2); border: 1px solid rgba(139,92,246,0.4); animation: msgIn 0.25s ease both; }
+    .dots { display: inline-flex; gap: 5px; }
+    .dots span { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); animation: wave 1.1s ease-in-out infinite; }
+    .dots span:nth-child(2) { animation-delay: 0.16s; }
+    .dots span:nth-child(3) { animation-delay: 0.32s; }
+    @keyframes wave { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-7px); opacity: 1; } }
+    .thinking-label { font-size: 0.8rem; color: var(--muted); }
+
+    .msg img.attachment, .msg img.generated { display: block; max-width: 100%; max-height: 300px; border-radius: 14px; margin-top: 8px; border: 1px solid rgba(255,255,255,0.12); animation: imgReveal 0.45s cubic-bezier(.22,1,.36,1) both; }
+    @keyframes imgReveal { from { opacity: 0; filter: blur(12px); transform: scale(0.96); } to { opacity: 1; filter: blur(0); transform: scale(1); } }
+
+    .msg-tools { display: flex; gap: 8px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); flex-wrap: wrap; align-items: center; }
+    .mini-btn { background: transparent; border: none; color: var(--muted); font-size: 0.78rem; cursor: pointer; padding: 3px 8px; border-radius: 8px; }
+    .mini-btn:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+    .provider-tag { font-size: 0.68rem; color: #93c5fd; margin-right: auto; opacity: 0.85; }
+
+    #wave-bar { position: relative; z-index: 10; display: none; align-items: center; justify-content: center; gap: 4px; height: 34px; margin: 0 14px 6px; padding: 0 14px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 99px; }
+    #wave-bar.active { display: flex; }
+    .wave-bar-item { width: 4px; height: 8px; border-radius: 99px; background: #f87171; transition: height 0.1s ease; }
+
+    #preview-bar { position: relative; z-index: 10; display: none; align-items: center; gap: 10px; margin: 0 14px 6px; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px; }
+    #preview-bar img { height: 40px; width: 40px; object-fit: cover; border-radius: 10px; }
+    .preview-name { flex: 1; font-size: 0.82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    footer { position: relative; z-index: 20; padding: 6px 12px 14px; flex-shrink: 0; }
+    .composer-shell { position: relative; display: flex; align-items: flex-end; gap: 6px; background: rgba(16, 16, 22, 0.84); backdrop-filter: blur(22px); border: 1px solid rgba(255, 255, 255, 0.11); border-radius: 28px; padding: 6px 8px; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65); }
+    .composer-shell:focus-within { border-color: rgba(96, 165, 250, 0.55); box-shadow: 0 12px 36px rgba(0,0,0,0.7), 0 0 0 3px rgba(59,130,246,0.14); }
+
+    .round-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(255,255,255,0.06); color: var(--text); font-size: 1.15rem; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: transform 0.2s cubic-bezier(.22,1,.36,1), background 0.2s; }
+    .round-btn:active { transform: scale(0.84); }
+    #plus-btn { font-size: 1.45rem; font-weight: 300; }
+    #tools-btn.open { background: linear-gradient(135deg, rgba(59,130,246,0.3), rgba(139,92,246,0.3)); transform: rotate(90deg); }
+
+    textarea { flex: 1; background: transparent; color: var(--text); border: none; padding: 10px 8px; font-size: 0.96rem; font-family: inherit; resize: none; max-height: 120px; min-height: 40px; outline: none; line-height: 1.45; }
+    textarea::placeholder { color: #7e7e8f; }
+
+    .send-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-size: 1.05rem; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; box-shadow: 0 4px 16px rgba(59,130,246,0.45); }
+    .send-btn.stop { background: var(--danger); box-shadow: 0 4px 16px rgba(239,68,68,0.45); }
+
+    .mic-recording { background: var(--danger) !important; color: #fff !important; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+    .popover { position: absolute; bottom: 62px; width: 230px; background: rgba(16, 16, 22, 0.96); backdrop-filter: blur(22px); border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; padding: 6px; box-shadow: 0 16px 40px rgba(0,0,0,0.75); display: flex; flex-direction: column; gap: 4px; opacity: 0; transform: translateY(14px) scale(0.92); pointer-events: none; transition: opacity 0.2s ease, transform 0.24s cubic-bezier(.22,1,.36,1); }
+    .popover.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .tools-menu { right: 6px; transform-origin: bottom right; }
+    .slash-menu { right: 90px; transform-origin: bottom right; }
+    .pop-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: none; background: transparent; color: var(--text); border-radius: 14px; font-size: 0.88rem; cursor: pointer; text-align: right; }
+    .pop-item:hover { background: rgba(255,255,255,0.08); }
+    .pop-item.active { background: rgba(59,130,246,0.2); color: #93c5fd; }
+
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.82); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal.open { display: flex; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .modal-card { width: 100%; max-width: 430px; max-height: 88dvh; overflow-y: auto; background: #0d0d12; border: 1px solid var(--border); border-radius: 22px; padding: 18px; animation: msgIn 0.25s cubic-bezier(.22,1,.36,1); }
+    .modal-card h3 { margin-bottom: 12px; font-size: 1.05rem; }
+    .modal-card label { display: block; font-size: 0.82rem; color: var(--muted); margin: 10px 0 6px; }
+    .modal-card input, .modal-card select { width: 100%; background: #000; color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; font-family: inherit; font-size: 0.88rem; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .btn-primary, .btn-secondary { flex: 1; padding: 11px; border-radius: 14px; border: none; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .meta-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: var(--muted); margin-top: 10px; padding: 8px 10px; background: rgba(255,255,255,0.04); border-radius: 12px; }
+    .test-bar { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .btn-mini { padding: 7px 11px; border-radius: 11px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 0.8rem; cursor: pointer; }
+    .btn-mini:hover { border-color: var(--accent); }
+    .provider-test-list { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; max-height: 170px; overflow-y: auto; }
+    .provider-test-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; font-size: 0.76rem; background: rgba(255,255,255,0.04); border: 1px solid var(--border); }
+    .provider-test-row.healthy { border-color: rgba(34,197,94,0.45); color: #86efac; }
+    .provider-test-row.cooldown { border-color: rgba(234,179,8,0.45); color: #fde047; }
+    .provider-test-row.down { border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+
+    /* Per-Provider Models Grid */
+    .models-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 14px; }
+    .model-row { display: grid; grid-template-columns: 98px 1fr; align-items: center; gap: 8px; }
+    .model-row label { margin: 0; font-size: 0.78rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .model-row input { padding: 7px 10px; font-size: 0.8rem; border-radius: 10px; direction: ltr; text-align: left; }
+
+    #cam-video { width: 100%; border-radius: 14px; background: #000; max-height: 55vh; object-fit: cover; }
+  </style>
+</head>
+<body data-theme="aurora">
+
+  <div class="bg-fx">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="drawer" id="history-drawer">
+    <div class="drawer-head">
+      <strong>المحادثات</strong>
+      <div style="display:flex;gap:6px;">
+        <button class="icon-btn" id="new-chat-btn" title="محادثة جديدة">＋</button>
+        <button class="icon-btn" id="export-md-btn" title="تصدير Markdown">⬇️</button>
+      </div>
+    </div>
+    <div class="drawer-list" id="drawer-list"></div>
+  </aside>
+
+  <header>
+    <div class="brand">
+      <button class="icon-btn" id="drawer-btn" title="سجل المحادثات">☰</button>
+      <span class="orb"></span>
+      <span class="title-txt" id="chat-title">AI Motion Studio</span>
+    </div>
+    <div class="header-actions">
+      <span class="provider-pill" id="provider-status">
+        <span class="health-dot" id="health-dot"></span>
+        <span id="provider-text">تلقائي</span>
+      </span>
+      <button class="icon-btn" id="tts-toggle" title="الرد الصوتي التلقائي">🔊</button>
+      <button class="icon-btn" id="settings-btn" title="الإعدادات">⚙️</button>
+    </div>
+  </header>
+
+  <main id="chat">
+    <div class="welcome">
+      <div class="welcome-icon">✨</div>
+      <h2>أهلاً بيك</h2>
+      <p>اكتب <strong>/</strong> للأوامر السريعة، دوس <strong>+</strong> للملفات، أو افتح <strong>القائمة</strong> لسجل المحادثات.</p>
+    </div>
+  </main>
+
+  <div id="wave-bar"></div>
+
+  <div id="preview-bar">
+    <img id="preview-img" src="" alt="" style="display:none;" />
+    <span class="preview-name" id="preview-name"></span>
+    <button class="round-btn" id="remove-attachment" style="width:30px;height:30px;font-size:0.85rem;">✕</button>
+  </div>
+
+  <footer>
+    <div class="composer-shell">
+      <div class="popover tools-menu" id="tools-menu">
+        <button class="pop-item active" id="mode-chat"><span>💬</span><span>وضع الدردشة</span></button>
+        <button class="pop-item" id="mode-image"><span>🎨</span><span>إنشاء صورة</span></button>
+        <button class="pop-item" id="open-camera"><span>📷</span><span>التقاط بالكاميرا</span></button>
+      </div>
+
+      <div class="popover slash-menu" id="slash-menu">
+        <button class="pop-item" data-cmd="/explain "><span>💡</span><span>/explain شرح مبسط</span></button>
+        <button class="pop-item" data-cmd="/code "><span>💻</span><span>/code كود نظيف</span></button>
+        <button class="pop-item" data-cmd="/summary "><span>📝</span><span>/summary تلخيص</span></button>
+        <button class="pop-item" data-cmd="/image "><span>🎨</span><span>/image توليد صورة</span></button>
+      </div>
+
+      <button class="round-btn" id="plus-btn" title="رفع ملف أو صورة">+</button>
+      <button class="round-btn" id="tools-btn" title="الأدوات">🎛️</button>
+      <textarea id="input" rows="1" placeholder="اسأل أي حاجة أو اكتب / ..."></textarea>
+      <button class="round-btn" id="mic-btn" title="تحدث بالمايك">🎤</button>
+      <button class="send-btn" id="send-btn" title="إرسال">➤</button>
+    </div>
+    <input type="file" id="file-input" hidden accept="image/*,.txt,.md,.js,.py,.html,.css,.json,.csv" />
+  </footer>
+
+  <div class="modal" id="settings-modal">
+    <div class="modal-card">
+      <h3>الإعدادات و Health Monitor</h3>
+      <label>المزود الأساسي (5 مزودين مدمجين)</label>
+      <select id="provider-select">
+        <option value="auto">🔄 تلقائي (استبعاد المتعطل)</option>
+        <option value="openrouter">OpenRouter</option>
+        <option value="requesty">Requesty</option>
+        <option value="apinex">Apinex</option>
+        <option value="tokenrouter">TokenRouter</option>
+        <option value="gemini">Gemini</option>
+      </select>
+      <div class="test-bar">
+        <button type="button" class="btn-mini" id="test-providers-btn">🧪 فحص المزودين (كاش 30ث)</button>
+        <button type="button" class="btn-mini" id="reset-health-btn">♻️ تصفير الحالات</button>
+      </div>
+      <div class="provider-test-list" id="provider-test-results"></div>
+
+      <label>موديلات المزودين (تُحفظ تلقائيًا)</label>
+      <div class="models-grid" id="provider-models-grid"></div>
+      <div class="test-bar" style="margin-top:6px;">
+        <button type="button" class="btn-mini" id="reset-models-btn">↩️ استعادة الافتراضي</button>
+      </div>
+
+      <label>مهلة الطلب Timeout (ثواني)</label>
+      <input type="number" id="timeout-input" min="5" max="60" value="18" />
+      <label>ثيم الهالات (Aurora Presets)</label>
+      <select id="theme-select">
+        <option value="aurora">أزرق / بنفسجي (Aurora)</option>
+        <option value="emerald">أخضر زمردي (Emerald)</option>
+        <option value="crimson">عنابي / وردي (Crimson)</option>
+        <option value="stealth">أسود صافي بدون هالات (Stealth)</option>
+      </select>
+      <label>صوت القراءة (TTS)</label>
+      <select id="voice-select"></select>
+      <label>سرعة القراءة الصوتية (0.6 - 1.5)</label>
+      <input type="number" id="rate-input" step="0.1" min="0.6" max="1.5" value="1" />
+      <label>سرعة أنيميشن الكتابة (ms، 0 للفوري)</label>
+      <input type="number" id="speed-input" value="14" min="0" max="60" />
+      <label>أقصى عدد رسائل من السياق</label>
+      <input type="number" id="context-input" value="8" min="2" max="30" />
+      <div class="meta-row">
+        <span id="usage-label">استهلاك تقريبي: 0 رسالة</span>
+        <button type="button" class="mini-btn" id="reset-usage-btn">تصفير</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="close-settings">إلغاء</button>
+        <button type="button" class="btn-primary" id="save-settings">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="camera-modal">
+    <div class="modal-card">
+      <h3>التقاط صورة</h3>
+      <video id="cam-video" autoplay playsinline></video>
+      <canvas id="cam-canvas" hidden></canvas>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="close-camera">إغلاق</button>
+        <button type="button" class="btn-primary" id="capture-photo">التقاط</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const chatEl = $("chat");
+    const inputEl = $("input");
+    const toolsMenu = $("tools-menu");
+    const slashMenu = $("slash-menu");
+    const toolsBtn = $("tools-btn");
+    const sendBtn = $("send-btn");
+
+    const STORAGE_KEY = "ai_studio_sessions_v2";
+    const HEALTH_CACHE_MS = 30_000;
+
+    const PROVIDERS = [
+      {
+        id: "openrouter", name: "OpenRouter", type: "openai",
+        baseUrl: "https://openrouter.ai/api/v1/chat/completions",
+        model: "google/gemini-2.5-flash",
+        key: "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"
+      },
+      {
+        id: "requesty", name: "Requesty", type: "openai",
+        baseUrl: "https://router.requesty.ai/v1/chat/completions",
+        model: "google/gemini-2.5-flash",
+        key: "rqsty-sk-9wFPtdC3S92rn+zu0u+Ik2/7MAE0lkgBLCwkj9itm0/H2rtlGXpURnLxZyGSj53UIAUVvviQ0dvpdUlHaaBZhakqgILOZgMS0cQ0jyGchAY="
+      },
+      {
+        id: "apinex", name: "Apinex", type: "openai",
+        baseUrl: "https://apinex.bond/v1/chat/completions",
+        model: "gpt-4o-mini",
+        key: "sk-apx0ca83b58c026bd81a360206c1f594cc4f976211aab87087"
+      },
+      {
+        id: "tokenrouter", name: "TokenRouter", type: "openai",
+        baseUrl: "https://www.tokenrouter.com/v1/chat/completions",
+        model: "gpt-4o-mini",
+        key: "sk-DXmN5pMjwisl2FjxEgG8ilFnIkrYGcB4w2n9qXUMNCmQJgsU"
+      },
+      {
+        id: "gemini", name: "Gemini", type: "gemini",
+        model: "gemini-2.5-flash",
+        key: "AQ.Ab8RN6LzrjjbKJ1VNcu20PFGGdOnWCVuW8xMGL3_n1Ge9c4OoQ"
+      }
+    ];
+
+    const DEFAULT_PROVIDER_MODELS = Object.fromEntries(PROVIDERS.map(p => [p.id, p.model]));
+    let savedProviderModels = {};
+    try { savedProviderModels = JSON.parse(localStorage.getItem("ai_provider_models") || "{}"); } catch { savedProviderModels = {}; }
+    PROVIDERS.forEach(p => {
+      if (typeof savedProviderModels[p.id] === "string" && savedProviderModels[p.id].trim()) {
+        p.model = savedProviderModels[p.id].trim();
+      }
+    });
+
+    const providerHealth = Object.fromEntries(
+      PROVIDERS.map(p => [p.id, { state: "healthy", until: 0, lastChecked: 0, latencyMs: null, reason: "" }])
+    );
+
+    const state = {
+      selectedProvider: localStorage.getItem("ai_provider") || "auto",
+      lastUsedProvider: "",
+      timeoutSec: Number(localStorage.getItem("ai_timeout") || 18),
+      theme: localStorage.getItem("ai_theme") || "aurora",
+      voiceURI: localStorage.getItem("ai_voice") || "",
+      ttsRate: Number(localStorage.getItem("ai_rate") || 1),
+      maxContext: Number(localStorage.getItem("ai_ctx") || 8),
+      typeSpeed: Number(localStorage.getItem("ai_speed") ?? 14),
+      usageCount: Number(localStorage.getItem("ai_usage") || 0),
+      mode: "chat",
+      autoTTS: false,
+      sessions: [],
+      activeId: null,
+      attachment: null,
+      camStream: null,
+      recognition: null,
+      isRecording: false,
+      waveTimer: null,
+      abortController: null,
+      streamTimer: null,
+      isGenerating: false
+    };
+
+    function copyText(text, onDone) {
+      const finish = () => { if (onDone) onDone(); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(finish).catch(() => fallbackCopy(text, finish));
+      } else {
+        fallbackCopy(text, finish);
+      }
+    }
+    function fallbackCopy(text, finish) {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      try { document.execCommand("copy"); } catch {}
+      ta.remove(); finish();
+    }
+
+    function applyTheme(t) { state.theme = t; document.body.dataset.theme = t; localStorage.setItem("ai_theme", t); }
+    applyTheme(state.theme);
+
+    /* ====== Per-Provider Models ====== */
+    function renderProviderModelsInputs() {
+      const grid = $("provider-models-grid");
+      grid.innerHTML = PROVIDERS.map(p => `
+        <div class="model-row">
+          <label for="model_${p.id}">${escapeHtml(p.name)}</label>
+          <input type="text" id="model_${p.id}" value="${escapeHtml(p.model)}" autocomplete="off" spellcheck="false" />
+        </div>
+      `).join("");
+    }
+
+    function collectProviderModelsFromInputs() {
+      const nextModels = {};
+      PROVIDERS.forEach(p => {
+        const inp = $(`model_${p.id}`);
+        const val = (inp?.value || "").trim() || DEFAULT_PROVIDER_MODELS[p.id];
+        p.model = val;
+        nextModels[p.id] = val;
+      });
+      localStorage.setItem("ai_provider_models", JSON.stringify(nextModels));
+    }
+
+    $("reset-models-btn").onclick = () => {
+      PROVIDERS.forEach(p => {
+        p.model = DEFAULT_PROVIDER_MODELS[p.id];
+        const inp = $(`model_${p.id}`);
+        if (inp) inp.value = p.model;
+      });
+      localStorage.removeItem("ai_provider_models");
+    };
+
+    /* ====== Health Monitor Helpers ====== */
+    function classifyError(err) {
+      const status = err?.status || 0;
+      const msg = String(err?.message || "");
+      if (err?.isTimeout) return { state: "cooldown", cooldownMs: 20_000, kind: "timeout" };
+      if (status === 401 || status === 403) return { state: "down", cooldownMs: 10 * 60_000, kind: "auth" };
+      if (status === 429) return { state: "cooldown", cooldownMs: 60_000, kind: "rate" };
+      if (status >= 500) return { state: "cooldown", cooldownMs: 30_000, kind: "server" };
+      if (/failed to fetch|network|load failed/i.test(msg)) return { state: "cooldown", cooldownMs: 20_000, kind: "network" };
+      return { state: "down", cooldownMs: 2 * 60_000, kind: "client" };
+    }
+
+    function refreshHealthExpiry(id) {
+      const h = providerHealth[id];
+      if (!h) return;
+      if (h.state !== "healthy" && Date.now() >= h.until) {
+        h.state = "healthy";
+        h.until = 0;
+        h.reason = "";
+      }
+    }
+
+    function isProviderAvailable(id) {
+      refreshHealthExpiry(id);
+      return providerHealth[id]?.state !== "down";
+    }
+
+    function recordHealth(id, ok, latencyMs, err = null) {
+      const h = providerHealth[id];
+      if (!h) return;
+      h.lastChecked = Date.now();
+      h.latencyMs = latencyMs;
+      if (ok) {
+        h.state = "healthy";
+        h.until = 0;
+        h.reason = "";
+      } else {
+        const info = classifyError(err);
+        h.state = info.state;
+        h.until = Date.now() + info.cooldownMs;
+        h.reason = `${info.kind}: ${err?.message || "error"}`;
+      }
+    }
+
+    function updateProviderBadge() {
+      const label = state.selectedProvider === "auto"
+        ? (state.lastUsedProvider ? `🔄 ${state.lastUsedProvider}` : "🔄 تلقائي")
+        : (PROVIDERS.find(p => p.id === state.selectedProvider)?.name || state.selectedProvider);
+      $("provider-text").textContent = label;
+
+      const activeH = state.lastUsedProvider
+        ? providerHealth[PROVIDERS.find(p => p.name === state.lastUsedProvider)?.id]
+        : null;
+      const dot = $("health-dot");
+      const anyDown = PROVIDERS.some(p => providerHealth[p.id].state === "down");
+      const dotCls = activeH?.state === "cooldown" ? "warn" : (activeH?.state === "down" || anyDown ? "err" : "");
+      dot.className = "health-dot" + (dotCls ? ` ${dotCls}` : "");
+      $("usage-label").textContent = `استهلاك تقريبي: ${state.usageCount} رسالة`;
+    }
+
+    function renderHealthList() {
+      const box = $("provider-test-results");
+      box.innerHTML = PROVIDERS.map(p => {
+        refreshHealthExpiry(p.id);
+        const h = providerHealth[p.id];
+        const lat = h.latencyMs != null ? `${h.latencyMs}ms` : "-";
+        const remSec = h.until > Date.now() ? ` (${Math.ceil((h.until - Date.now()) / 1000)}s)` : "";
+        const statusTxt = h.state === "healthy"
+          ? `healthy · ${lat}`
+          : `${h.state}${remSec} · ${escapeHtml((h.reason || "").slice(0, 28))}`;
+        return `<div class="provider-test-row ${h.state}"><strong>${p.name}</strong><span>${statusTxt}</span></div>`;
+      }).join("");
+    }
+
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 18000) {
+      const controller = new AbortController();
+      const externalSignal = options.signal;
+      let timedOut = false;
+
+      const onAbort = () => controller.abort();
+      if (externalSignal) {
+        if (externalSignal.aborted) controller.abort();
+        else externalSignal.addEventListener("abort", onAbort, { once: true });
+      }
+
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } catch (err) {
+        if (timedOut) { const e = new Error("انتهت مهلة الطلب (Timeout)"); e.isTimeout = true; throw e; }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+        if (externalSignal) externalSignal.removeEventListener("abort", onAbort);
+      }
+    }
+
+    /* ====== Provider Calling ====== */
+    async function callProvider(provider, messages, attachment, signal, timeoutMs) {
+      if (provider.type === "gemini") {
+        const contents = messages.map(m => ({
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }]
+        }));
+        if (attachment && contents.length) {
+          const last = contents[contents.length - 1];
+          if (attachment.type === "image") last.parts.push({ inlineData: { mimeType: attachment.mimeType, data: attachment.data } });
+          else if (attachment.type === "text") last.parts.push({ text: `\n\n[محتوى الملف ${attachment.name}]:\n${attachment.data}` });
+        }
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(provider.model)}:generateContent?key=${encodeURIComponent(provider.key)}`;
+        const res = await fetchWithTimeout(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents }),
+          signal
+        }, timeoutMs);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          const e = new Error(errData?.error?.message || `HTTP ${res.status}`);
+          e.status = res.status; throw e;
+        }
+        const data = await res.json();
+        return data?.candidates?.[0]?.content?.parts?.[0]?.text || "مفيش رد نصي راجع.";
+      }
+
+      const apiMsgs = messages.map((m, idx) => {
+        if (idx === messages.length - 1 && m.role === "user" && attachment) {
+          if (attachment.type === "image") {
+            return { role: "user", content: [{ type: "text", text: m.content || "صف هذه الصورة" }, { type: "image_url", image_url: { url: `data:${attachment.mimeType};base64,${attachment.data}` } }] };
+          }
+          if (attachment.type === "text") {
+            return { role: "user", content: `${m.content}\n\n[محتوى الملف ${attachment.name}]:\n${attachment.data}` };
+          }
+        }
+        return { role: m.role, content: m.content };
+      });
+
+      const headers = { "Content-Type": "application/json", "Authorization": `Bearer ${provider.key}` };
+      if (provider.id === "openrouter") { headers["HTTP-Referer"] = location.href; headers["X-Title"] = "AI Motion Studio"; }
+
+      const res = await fetchWithTimeout(provider.baseUrl, {
+        method: "POST", headers, body: JSON.stringify({ model: provider.model, messages: apiMsgs }), signal
+      }, timeoutMs);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const e = new Error(errData?.error?.message || errData?.message || `HTTP ${res.status}`);
+        e.status = res.status; throw e;
+      }
+      const data = await res.json();
+      return data?.choices?.[0]?.message?.content || "مفيش رد نصي راجع.";
+    }
+
+    async function sendWithRotation(promptText, attachment, signal) {
+      const s = currentSession();
+      const msgs = [...s.history.slice(-state.maxContext), { role: "user", content: promptText }];
+      const timeoutMs = (state.timeoutSec || 18) * 1000;
+
+      let queue = state.selectedProvider === "auto"
+        ? PROVIDERS.filter(p => isProviderAvailable(p.id))
+        : PROVIDERS.filter(p => p.id === state.selectedProvider);
+      if (!queue.length) queue = PROVIDERS;
+
+      const errors = [];
+      for (const p of queue) {
+        const t0 = performance.now();
+        try {
+          const reply = await callProvider(p, msgs, attachment, signal, timeoutMs);
+          recordHealth(p.id, true, Math.round(performance.now() - t0));
+          state.lastUsedProvider = p.name;
+          state.usageCount++; localStorage.setItem("ai_usage", String(state.usageCount));
+          updateProviderBadge();
+          s.history.push({ role: "user", content: promptText });
+          s.history.push({ role: "assistant", content: reply });
+          return { reply, providerName: p.name };
+        } catch (err) {
+          if (err.name === "AbortError") throw err;
+          recordHealth(p.id, false, Math.round(performance.now() - t0), err);
+          errors.push(`${p.name}: ${err.message}`);
+          updateProviderBadge();
+        }
+      }
+      throw new Error(`كل المزودين فشلوا:\n${errors.join("\n")}`);
+    }
+
+    /* ====== Cached Health Check ====== */
+    $("test-providers-btn").onclick = async () => {
+      const now = Date.now();
+      const fresh = PROVIDERS.every(p => now - providerHealth[p.id].lastChecked < HEALTH_CACHE_MS);
+      if (fresh) { renderHealthList(); return; }
+
+      const box = $("provider-test-results");
+      box.innerHTML = PROVIDERS.map(p => `<div class="provider-test-row" id="pt_${p.id}"><strong>${p.name}</strong><span>فحص خفيف...</span></div>`).join("");
+
+      for (const p of PROVIDERS) {
+        if (now - providerHealth[p.id].lastChecked < HEALTH_CACHE_MS) continue;
+        const t0 = performance.now();
+        try {
+          await callProvider(p, [{ role: "user", content: "ping" }], null, undefined, 8000);
+          recordHealth(p.id, true, Math.round(performance.now() - t0));
+        } catch (err) {
+          recordHealth(p.id, false, Math.round(performance.now() - t0), err);
+        }
+      }
+      renderHealthList();
+      updateProviderBadge();
+    };
+
+    $("reset-health-btn").onclick = () => {
+      PROVIDERS.forEach(p => { providerHealth[p.id] = { state: "healthy", until: 0, lastChecked: 0, latencyMs: null, reason: "" }; });
+      renderHealthList();
+      updateProviderBadge();
+    };
+
+    /* ====== Sessions Storage ====== */
+    function loadSessions() {
+      try { state.sessions = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { state.sessions = []; }
+      if (!state.sessions.length) createSession();
+      else setActiveSession(state.sessions[0].id);
+    }
+    function saveSessions() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.sessions)); renderDrawer(); }
+    function currentSession() { return state.sessions.find(s => s.id === state.activeId); }
+    function createSession() {
+      const s = { id: "s_" + Date.now(), title: "محادثة جديدة", messages: [], history: [] };
+      state.sessions.unshift(s); saveSessions(); setActiveSession(s.id);
+    }
+    function setActiveSession(id) {
+      state.activeId = id; const s = currentSession(); if (!s) return;
+      $("chat-title").textContent = s.title; renderDrawer(); renderChatFromSession(s);
+    }
+    function deleteSession(id) {
+      state.sessions = state.sessions.filter(s => s.id !== id);
+      if (!state.sessions.length) createSession();
+      else if (state.activeId === id) setActiveSession(state.sessions[0].id);
+      else saveSessions();
+    }
+    function renderDrawer() {
+      const list = $("drawer-list"); list.innerHTML = "";
+      state.sessions.forEach(s => {
+        const item = document.createElement("div");
+        item.className = "chat-item" + (s.id === state.activeId ? " active" : "");
+        item.innerHTML = `<span class="chat-item-title">${escapeHtml(s.title)}</span><button class="chat-item-del" title="حذف">✕</button>`;
+        item.onclick = () => { setActiveSession(s.id); closeDrawer(); };
+        item.querySelector(".chat-item-del").onclick = (e) => { e.stopPropagation(); deleteSession(s.id); };
+        list.appendChild(item);
+      });
+    }
+    function openDrawer() { $("history-drawer").classList.add("open"); $("drawer-backdrop").classList.add("open"); }
+    function closeDrawer() { $("history-drawer").classList.remove("open"); $("drawer-backdrop").classList.remove("open"); }
+    $("drawer-btn").onclick = openDrawer;
+    $("drawer-backdrop").onclick = closeDrawer;
+    $("new-chat-btn").onclick = () => { createSession(); closeDrawer(); };
+    $("export-md-btn").onclick = () => {
+      const s = currentSession(); if (!s) return;
+      const md = s.messages.map(m => `### ${m.role === "user" ? "أنت" : "AI"}\n\n${m.text}`).join("\n\n---\n\n");
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${s.title.replace(/\s+/g, "_")}.md`; a.click();
+    };
+
+    /* ====== Markdown Parser ====== */
+    function escapeHtml(str) { return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function formatInline(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+      s = s.replace(/\*\*\*([^*]+)\*\*\*/g, "<strong><em>$1</em></strong>");
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" style="color:#60a5fa;">$1</a>');
+      return s;
+    }
+    function renderMarkdown(md) {
+      if (!md) return "";
+      const codeBlocks = [];
+      let text = md.replace(/```([a-zA-Z0-9_+-]*)\n([\s\S]*?)(?:```|$)/g, (_, lang, code) => {
+        const idx = codeBlocks.length; codeBlocks.push({ lang: lang || "code", code: code.replace(/\n$/, "") });
+        return `\u0000CODEBLOCK_${idx}\u0000`;
+      });
+      const lines = text.split("\n"), out = []; let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        const cbMatch = line.trim().match(/^\u0000CODEBLOCK_(\d+)\u0000$/);
+        if (cbMatch) {
+          const cb = codeBlocks[Number(cbMatch[1])];
+          out.push(`<div class="code-block"><div class="code-head"><span>${escapeHtml(cb.lang)}</span><button class="copy-code-btn" data-code="${encodeURIComponent(cb.code)}">نسخ</button></div><pre><code>${escapeHtml(cb.code)}</code></pre></div>`);
+          i++; continue;
+        }
+        if (!line.trim()) { i++; continue; }
+        const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
+        if (hMatch) { out.push(`<h${hMatch[1].length}>${formatInline(hMatch[2])}</h${hMatch[1].length}>`); i++; continue; }
+        if (/^---+$/.test(line.trim())) { out.push("<hr>"); i++; continue; }
+        if (line.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]+\|?\s*$/.test(lines[i + 1])) {
+          const parseRow = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+          const headers = parseRow(line); i += 2; const rows = [];
+          while (i < lines.length && lines[i].includes("|") && lines[i].trim() !== "") { rows.push(parseRow(lines[i])); i++; }
+          let t = '<div class="table-wrap"><table><thead><tr>';
+          headers.forEach(h => t += `<th>${formatInline(h)}</th>`); t += "</tr></thead><tbody>";
+          rows.forEach(r => { t += "<tr>"; headers.forEach((_, idx) => t += `<td>${formatInline(r[idx] || "")}</td>`); t += "</tr>"; });
+          out.push(t + "</tbody></table></div>"); continue;
+        }
+        if (/^>\s?/.test(line)) { const q = []; while (i < lines.length && /^>\s?/.test(lines[i])) { q.push(lines[i].replace(/^>\s?/, "")); i++; } out.push(`<blockquote>${q.map(formatInline).join("<br>")}</blockquote>`); continue; }
+        if (/^\s*[-*•]\s+/.test(line)) { const items = []; while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) { items.push(`<li>${formatInline(lines[i].replace(/^\s*[-*•]\s+/, ""))}</li>`); i++; } out.push(`<ul>${items.join("")}</ul>`); continue; }
+        if (/^\s*\d+[.)]\s+/.test(line)) { const items = []; while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push(`<li>${formatInline(lines[i].replace(/^\s*\d+[.)]\s+/, ""))}</li>`); i++; } out.push(`<ol>${items.join("")}</ol>`); continue; }
+        const p = [];
+        while (i < lines.length && lines[i].trim() !== "" && !/^(#{1,3}\s|>\s?|\s*[-*•]\s+|\s*\d+[.)]\s+|---+$|\u0000CODEBLOCK_)/.test(lines[i])) { p.push(lines[i]); i++; }
+        out.push(`<p>${p.map(formatInline).join("<br>")}</p>`);
+      }
+      return out.join("");
+    }
+
+    chatEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".copy-code-btn"); if (!btn) return;
+      copyText(decodeURIComponent(btn.dataset.code || ""), () => {
+        const old = btn.textContent; btn.textContent = "تم النسخ ✓"; setTimeout(() => (btn.textContent = old), 1200);
+      });
+    });
+
+    /* ====== Rendering ====== */
+    function renderChatFromSession(s) {
+      chatEl.innerHTML = "";
+      if (!s.messages.length) {
+        chatEl.innerHTML = `<div class="welcome"><div class="welcome-icon">✨</div><h2>أهلاً بيك</h2><p>اكتب <strong>/</strong> للأوامر السريعة، دوس <strong>+</strong> للملفات، أو افتح <strong>القائمة</strong> لسجل المحادثات.</p></div>`;
+        return;
+      }
+      s.messages.forEach((m, idx) => {
+        if (m.role === "user") appendUserDOM(m.text, m.imageUrl);
+        else appendAIDOM(m.text, m.imageUrl, m.provider || "", idx === s.messages.length - 1);
+      });
+    }
+    function appendUserDOM(text, imageUrl = null) {
+      const w = chatEl.querySelector(".welcome"); if (w) w.remove();
+      const div = document.createElement("div"); div.className = "msg user"; div.textContent = text;
+      if (imageUrl) { const img = document.createElement("img"); img.src = imageUrl; img.className = "attachment"; div.appendChild(img); }
+      chatEl.appendChild(div); chatEl.scrollTop = chatEl.scrollHeight;
+    }
+    function appendAIDOM(text, imageUrl = null, providerName = "", isLast = false) {
+      const w = chatEl.querySelector(".welcome"); if (w) w.remove();
+      const div = document.createElement("div"); div.className = "msg ai";
+      const mdEl = document.createElement("div"); mdEl.className = "md-content"; mdEl.innerHTML = renderMarkdown(text); div.appendChild(mdEl);
+      if (imageUrl) { const img = document.createElement("img"); img.src = imageUrl; img.className = "generated"; div.appendChild(img); }
+      const tools = document.createElement("div"); tools.className = "msg-tools";
+      const speakBtn = document.createElement("button"); speakBtn.className = "mini-btn"; speakBtn.textContent = "🔊 استماع"; speakBtn.onclick = () => speakText(text);
+      const copyBtn = document.createElement("button"); copyBtn.className = "mini-btn"; copyBtn.textContent = "📋 نسخ";
+      copyBtn.onclick = () => copyText(text, () => { const old = copyBtn.textContent; copyBtn.textContent = "تم النسخ ✓"; setTimeout(() => (copyBtn.textContent = old), 1200); });
+      tools.append(speakBtn, copyBtn);
+      if (isLast && !state.isGenerating) {
+        const regenBtn = document.createElement("button"); regenBtn.className = "mini-btn"; regenBtn.textContent = "↻ إعادة"; regenBtn.onclick = regenerateLast;
+        tools.appendChild(regenBtn);
+      }
+      if (providerName) { const tag = document.createElement("span"); tag.className = "provider-tag"; tag.textContent = providerName; tools.appendChild(tag); }
+      div.appendChild(tools); chatEl.appendChild(div); chatEl.scrollTop = chatEl.scrollHeight;
+    }
+    function createThinkingBubble() {
+      document.body.classList.add("is-thinking");
+      const wrap = document.createElement("div"); wrap.className = "thinking-bubble";
+      wrap.innerHTML = `<div class="dots"><span></span><span></span><span></span></div><span class="thinking-label">جاري التفكير...</span>`;
+      chatEl.appendChild(wrap); chatEl.scrollTop = chatEl.scrollHeight; return wrap;
+    }
+    function setGenerating(active) {
+      state.isGenerating = active; sendBtn.textContent = active ? "■" : "➤"; sendBtn.classList.toggle("stop", active);
+      if (!active) document.body.classList.remove("is-thinking");
+    }
+    function stopGeneration() {
+      if (state.abortController) state.abortController.abort();
+      if (state.streamTimer) clearInterval(state.streamTimer);
+      document.querySelectorAll(".msg.ai.streaming").forEach(el => el.classList.remove("streaming"));
+      document.querySelectorAll(".caret").forEach(el => el.classList.remove("caret"));
+      setGenerating(false);
+    }
+    function streamAIMessage(fullText, imageUrl = null, onComplete = null) {
+      const w = chatEl.querySelector(".welcome"); if (w) w.remove();
+      const div = document.createElement("div"); div.className = "msg ai streaming";
+      const mdEl = document.createElement("div"); mdEl.className = "md-content caret"; div.appendChild(mdEl);
+      if (imageUrl) { const img = document.createElement("img"); img.src = imageUrl; img.className = "generated"; div.appendChild(img); }
+      chatEl.appendChild(div);
+      const finish = () => {
+        mdEl.innerHTML = renderMarkdown(fullText); mdEl.classList.remove("caret"); div.classList.remove("streaming");
+        setGenerating(false); if (onComplete) onComplete(); renderChatFromSession(currentSession());
+      };
+      if (state.typeSpeed <= 0 || !fullText) { finish(); return; }
+      let i = 0; const step = fullText.length > 900 ? 6 : 2;
+      state.streamTimer = setInterval(() => {
+        i = Math.min(fullText.length, i + step); mdEl.innerHTML = renderMarkdown(fullText.slice(0, i));
+        chatEl.scrollTop = chatEl.scrollHeight;
+        if (i >= fullText.length) { clearInterval(state.streamTimer); finish(); }
+      }, state.typeSpeed);
+    }
+
+    function applySlashPrefix(raw) {
+      if (raw.startsWith("/explain ")) return "اشرح ده ببساطة وبوضوح:\n" + raw.slice(9);
+      if (raw.startsWith("/code ")) return "اكتب كود نظيف ومشروح لده:\n" + raw.slice(6);
+      if (raw.startsWith("/summary ")) return "لخص ده في نقاط مركزة:\n" + raw.slice(9);
+      return raw;
+    }
+
+    async function sendMessage(overrideText = null) {
+      if (state.isGenerating) { stopGeneration(); return; }
+      const raw = overrideText ?? inputEl.value.trim();
+      const att = overrideText ? null : state.attachment;
+      if (!raw && !att) return;
+      if (!overrideText) { inputEl.value = ""; inputEl.style.height = "40px"; clearAttachment(); }
+      slashMenu.classList.remove("open");
+      const s = currentSession();
+      if (s.title === "محادثة جديدة" && raw) s.title = raw.replace(/^\/\w+\s+/, "").slice(0, 28);
+
+      if (state.mode === "image" || /^\/image\s+/i.test(raw)) {
+        const prompt = raw.replace(/^\/image\s+/i, "");
+        const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?seed=${Math.floor(Math.random()*999999)}&nologo=true`;
+        s.messages.push({ role: "user", text: prompt }); appendUserDOM(prompt); setGenerating(true);
+        streamAIMessage(`تم إنشاء الصورة: **${prompt}**`, imgUrl, () => {
+          s.messages.push({ role: "ai", text: `تم إنشاء الصورة: **${prompt}**`, imageUrl: imgUrl, provider: "Pollinations" }); saveSessions();
+        });
+        return;
+      }
+
+      const displayText = raw || `ملف مرفق: ${att.name}`;
+      const imgDataUrl = att?.type === "image" ? `data:${att.mimeType};base64,${att.data}` : null;
+      s.messages.push({ role: "user", text: displayText, imageUrl: imgDataUrl }); appendUserDOM(displayText, imgDataUrl);
+      const bubble = createThinkingBubble(); state.abortController = new AbortController(); setGenerating(true);
+
+      try {
+        const promptText = applySlashPrefix(raw);
+        const { reply, providerName } = await sendWithRotation(promptText, att, state.abortController.signal);
+        bubble.remove();
+        streamAIMessage(reply, null, () => { s.messages.push({ role: "ai", text: reply, provider: providerName }); saveSessions(); });
+        if (state.autoTTS) speakText(reply);
+      } catch (err) {
+        bubble.remove(); setGenerating(false);
+        s.messages.push({ role: "ai", text: err.name === "AbortError" ? "*تم إيقاف التوليد.*" : `⚠️ ${err.message}` });
+        saveSessions(); renderChatFromSession(s);
+      }
+    }
+
+    function regenerateLast() {
+      if (state.isGenerating) return;
+      const s = currentSession();
+      if (!s || !s.messages.length) return;
+      while (s.messages.length && s.messages[s.messages.length - 1].role !== "user") s.messages.pop();
+      const lastUser = s.messages[s.messages.length - 1];
+      if (!lastUser) return;
+      while (s.history.length && s.history[s.history.length - 1].role === "assistant") s.history.pop();
+      if (s.history.length && s.history[s.history.length - 1].role === "user") s.history.pop();
+      s.messages.pop();
+      saveSessions();
+      renderChatFromSession(s);
+      sendMessage(lastUser.text);
+    }
+
+    function loadVoices() {
+      if (!("speechSynthesis" in window)) return;
+      const voices = speechSynthesis.getVoices(), sel = $("voice-select");
+      sel.innerHTML = `<option value="">تلقائي</option>` + voices.map(v => `<option value="${escapeHtml(v.voiceURI)}">${escapeHtml(v.name)} (${v.lang})</option>`).join("");
+      sel.value = state.voiceURI;
+    }
+    if ("speechSynthesis" in window) { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); }
+    function speakText(text) {
+      if (!("speechSynthesis" in window)) return; speechSynthesis.cancel();
+      const plain = text.replace(/```[\s\S]*?```/g, " كود ").replace(/[#*`>|_]/g, "");
+      const utter = new SpeechSynthesisUtterance(plain); utter.rate = state.ttsRate;
+      const voice = speechSynthesis.getVoices().find(v => v.voiceURI === state.voiceURI);
+      if (voice) utter.voice = voice; else utter.lang = /[\u0600-\u06FF]/.test(plain) ? "ar-EG" : "en-US";
+      speechSynthesis.speak(utter);
+    }
+
+    const waveBar = $("wave-bar");
+    for (let i = 0; i < 22; i++) { const b = document.createElement("span"); b.className = "wave-bar-item"; waveBar.appendChild(b); }
+    function startWave() { waveBar.classList.add("active"); state.waveTimer = setInterval(() => waveBar.querySelectorAll(".wave-bar-item").forEach(b => b.style.height = (6 + Math.random() * 22) + "px"), 110); }
+    function stopWave() { waveBar.classList.remove("active"); clearInterval(state.waveTimer); }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      state.recognition = new SpeechRecognition(); state.recognition.lang = "ar-EG";
+      state.recognition.onresult = (e) => { inputEl.value = (inputEl.value ? inputEl.value + " " : "") + e.results[0][0].transcript; };
+      state.recognition.onend = () => { state.isRecording = false; $("mic-btn").classList.remove("mic-recording"); stopWave(); };
+    }
+    $("mic-btn").onclick = () => {
+      if (!state.recognition) return alert("المتصفح لا يدعم الإملاء الصوتي.");
+      if (state.isRecording) state.recognition.stop();
+      else { state.isRecording = true; $("mic-btn").classList.add("mic-recording"); startWave(); state.recognition.start(); }
+    };
+
+    function showAttachmentPreview(att) {
+      state.attachment = att; $("preview-bar").style.display = "flex"; $("preview-name").textContent = att.name;
+      if (att.type === "image") { $("preview-img").src = `data:${att.mimeType};base64,${att.data}`; $("preview-img").style.display = "block"; }
+      else $("preview-img").style.display = "none";
+    }
+    function clearAttachment() { state.attachment = null; $("preview-bar").style.display = "none"; $("file-input").value = ""; }
+    $("plus-btn").onclick = () => $("file-input").click();
+    $("remove-attachment").onclick = clearAttachment;
+    $("file-input").onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return; const r = new FileReader();
+      if (f.type.startsWith("image/")) { r.onload = () => showAttachmentPreview({ type: "image", name: f.name, mimeType: f.type, data: r.result.split(",")[1] }); r.readAsDataURL(f); }
+      else { r.onload = () => showAttachmentPreview({ type: "text", name: f.name, data: r.result.slice(0, 20000) }); r.readAsText(f); }
+    };
+
+    $("open-camera").onclick = async () => {
+      toolsMenu.classList.remove("open"); toolsBtn.classList.remove("open"); $("camera-modal").classList.add("open");
+      try { state.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); $("cam-video").srcObject = state.camStream; }
+      catch { alert("تعذر فتح الكاميرا."); closeCamera(); }
+    };
+    function closeCamera() { if (state.camStream) { state.camStream.getTracks().forEach(t => t.stop()); state.camStream = null; } $("camera-modal").classList.remove("open"); }
+    $("close-camera").onclick = closeCamera;
+    $("capture-photo").onclick = () => {
+      const v = $("cam-video"), c = $("cam-canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0);
+      showAttachmentPreview({ type: "image", name: "camera-photo.jpg", mimeType: "image/jpeg", data: c.toDataURL("image/jpeg", 0.85).split(",")[1] }); closeCamera();
+    };
+
+    toolsBtn.onclick = (e) => { e.stopPropagation(); slashMenu.classList.remove("open"); toolsMenu.classList.toggle("open"); toolsBtn.classList.toggle("open"); };
+    document.addEventListener("click", (e) => { if (!e.target.closest(".popover") && !e.target.closest("#tools-btn")) { toolsMenu.classList.remove("open"); toolsBtn.classList.remove("open"); slashMenu.classList.remove("open"); } });
+    slashMenu.querySelectorAll(".pop-item").forEach(btn => { btn.onclick = () => { inputEl.value = btn.dataset.cmd; inputEl.focus(); slashMenu.classList.remove("open"); }; });
+
+    $("mode-chat").onclick = () => { state.mode = "chat"; $("mode-chat").classList.add("active"); $("mode-image").classList.remove("active"); inputEl.placeholder = "اسأل أي حاجة أو اكتب / ..."; toolsMenu.classList.remove("open"); toolsBtn.classList.remove("open"); };
+    $("mode-image").onclick = () => { state.mode = "image"; $("mode-image").classList.add("active"); $("mode-chat").classList.remove("active"); inputEl.placeholder = "اوصف الصورة اللي عايز تنشئها..."; toolsMenu.classList.remove("open"); toolsBtn.classList.remove("open"); };
+    $("tts-toggle").onclick = () => { state.autoTTS = !state.autoTTS; $("tts-toggle").classList.toggle("active", state.autoTTS); };
+
+    $("settings-btn").onclick = () => {
+      loadVoices();
+      $("provider-select").value = state.selectedProvider;
+      renderProviderModelsInputs();
+      $("timeout-input").value = state.timeoutSec;
+      $("theme-select").value = state.theme;
+      $("rate-input").value = state.ttsRate;
+      $("speed-input").value = state.typeSpeed;
+      $("context-input").value = state.maxContext;
+      renderHealthList();
+      updateProviderBadge();
+      $("settings-modal").classList.add("open");
+    };
+    $("close-settings").onclick = () => $("settings-modal").classList.remove("open");
+    $("reset-usage-btn").onclick = () => { state.usageCount = 0; localStorage.setItem("ai_usage", "0"); updateProviderBadge(); };
+    $("save-settings").onclick = () => {
+      state.selectedProvider = $("provider-select").value;
+      collectProviderModelsFromInputs();
+      state.timeoutSec = Math.min(60, Math.max(5, Number($("timeout-input").value) || 18));
+      state.voiceURI = $("voice-select").value;
+      state.ttsRate = Number($("rate-input").value) || 1;
+      state.typeSpeed = Number($("speed-input").value);
+      state.maxContext = Number($("context-input").value) || 8;
+      applyTheme($("theme-select").value);
+      localStorage.setItem("ai_provider", state.selectedProvider);
+      localStorage.setItem("ai_timeout", String(state.timeoutSec));
+      localStorage.setItem("ai_voice", state.voiceURI);
+      localStorage.setItem("ai_rate", String(state.ttsRate));
+      localStorage.setItem("ai_speed", String(state.typeSpeed));
+      localStorage.setItem("ai_ctx", String(state.maxContext));
+      updateProviderBadge();
+      $("settings-modal").classList.remove("open");
+    };
+
+    sendBtn.onclick = () => sendMessage();
+    inputEl.addEventListener("input", () => { inputEl.style.height = "40px"; inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + "px"; slashMenu.classList.toggle("open", inputEl.value === "/"); });
+    inputEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+
+    updateProviderBadge();
+    loadSessions();
+  </script>
+</body>
+</html>
