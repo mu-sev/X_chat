@@ -178,7 +178,6 @@
     .provider-test-row.cooldown { border-color: rgba(234,179,8,0.45); color: #fde047; }
     .provider-test-row.down { border-color: rgba(239,68,68,0.45); color: #fca5a5; }
 
-    /* Per-Provider Models Grid */
     .models-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 14px; }
     .model-row { display: grid; grid-template-columns: 98px 1fr; align-items: center; gap: 8px; }
     .model-row label { margin: 0; font-size: 0.78rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -266,7 +265,7 @@
   <div class="modal" id="settings-modal">
     <div class="modal-card">
       <h3>الإعدادات و Health Monitor</h3>
-      <label>المزود الأساسي (5 مزودين مدمجين)</label>
+      <label>المزود الأساسي (5 مزودين عبر Proxy)</label>
       <select id="provider-select">
         <option value="auto">🔄 تلقائي (استبعاد المتعطل)</option>
         <option value="openrouter">OpenRouter</option>
@@ -338,37 +337,14 @@
 
     const STORAGE_KEY = "ai_studio_sessions_v2";
     const HEALTH_CACHE_MS = 30_000;
+    const PROXY_URL = "https://ai-studio-proxy.mohamedthehamo14.workers.dev";
 
     const PROVIDERS = [
-      {
-        id: "openrouter", name: "OpenRouter", type: "openai",
-        baseUrl: "https://openrouter.ai/api/v1/chat/completions",
-        model: "google/gemini-2.5-flash",
-        key: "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"
-      },
-      {
-        id: "requesty", name: "Requesty", type: "openai",
-        baseUrl: "https://router.requesty.ai/v1/chat/completions",
-        model: "google/gemini-2.5-flash",
-        key: "rqsty-sk-9wFPtdC3S92rn+zu0u+Ik2/7MAE0lkgBLCwkj9itm0/H2rtlGXpURnLxZyGSj53UIAUVvviQ0dvpdUlHaaBZhakqgILOZgMS0cQ0jyGchAY="
-      },
-      {
-        id: "apinex", name: "Apinex", type: "openai",
-        baseUrl: "https://apinex.bond/v1/chat/completions",
-        model: "gpt-4o-mini",
-        key: "sk-apx0ca83b58c026bd81a360206c1f594cc4f976211aab87087"
-      },
-      {
-        id: "tokenrouter", name: "TokenRouter", type: "openai",
-        baseUrl: "https://www.tokenrouter.com/v1/chat/completions",
-        model: "gpt-4o-mini",
-        key: "sk-DXmN5pMjwisl2FjxEgG8ilFnIkrYGcB4w2n9qXUMNCmQJgsU"
-      },
-      {
-        id: "gemini", name: "Gemini", type: "gemini",
-        model: "gemini-2.5-flash",
-        key: "AQ.Ab8RN6LzrjjbKJ1VNcu20PFGGdOnWCVuW8xMGL3_n1Ge9c4OoQ"
-      }
+      { id: "openrouter", name: "OpenRouter", type: "openai", model: "google/gemini-2.5-flash" },
+      { id: "requesty", name: "Requesty", type: "openai", model: "google/gemini-2.5-flash" },
+      { id: "apinex", name: "Apinex", type: "openai", model: "gpt-4o-mini" },
+      { id: "tokenrouter", name: "TokenRouter", type: "openai", model: "gpt-4o-mini" },
+      { id: "gemini", name: "Gemini", type: "gemini", model: "gemini-2.5-flash" }
     ];
 
     const DEFAULT_PROVIDER_MODELS = Object.fromEntries(PROVIDERS.map(p => [p.id, p.model]));
@@ -427,7 +403,6 @@
     function applyTheme(t) { state.theme = t; document.body.dataset.theme = t; localStorage.setItem("ai_theme", t); }
     applyTheme(state.theme);
 
-    /* ====== Per-Provider Models ====== */
     function renderProviderModelsInputs() {
       const grid = $("provider-models-grid");
       grid.innerHTML = PROVIDERS.map(p => `
@@ -458,7 +433,6 @@
       localStorage.removeItem("ai_provider_models");
     };
 
-    /* ====== Health Monitor Helpers ====== */
     function classifyError(err) {
       const status = err?.status || 0;
       const msg = String(err?.message || "");
@@ -555,8 +529,9 @@
       }
     }
 
-    /* ====== Provider Calling ====== */
     async function callProvider(provider, messages, attachment, signal, timeoutMs) {
+      let payload;
+
       if (provider.type === "gemini") {
         const contents = messages.map(m => ({
           role: m.role === "assistant" ? "model" : "user",
@@ -567,46 +542,39 @@
           if (attachment.type === "image") last.parts.push({ inlineData: { mimeType: attachment.mimeType, data: attachment.data } });
           else if (attachment.type === "text") last.parts.push({ text: `\n\n[محتوى الملف ${attachment.name}]:\n${attachment.data}` });
         }
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(provider.model)}:generateContent?key=${encodeURIComponent(provider.key)}`;
-        const res = await fetchWithTimeout(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents }),
-          signal
-        }, timeoutMs);
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          const e = new Error(errData?.error?.message || `HTTP ${res.status}`);
-          e.status = res.status; throw e;
-        }
-        const data = await res.json();
-        return data?.candidates?.[0]?.content?.parts?.[0]?.text || "مفيش رد نصي راجع.";
+        payload = { providerId: provider.id, model: provider.model, contents };
+      } else {
+        const apiMsgs = messages.map((m, idx) => {
+          if (idx === messages.length - 1 && m.role === "user" && attachment) {
+            if (attachment.type === "image") {
+              return { role: "user", content: [{ type: "text", text: m.content || "صف هذه الصورة" }, { type: "image_url", image_url: { url: `data:${attachment.mimeType};base64,${attachment.data}` } }] };
+            }
+            if (attachment.type === "text") {
+              return { role: "user", content: `${m.content}\n\n[محتوى الملف ${attachment.name}]:\n${attachment.data}` };
+            }
+          }
+          return { role: m.role, content: m.content };
+        });
+        payload = { providerId: provider.id, model: provider.model, messages: apiMsgs };
       }
 
-      const apiMsgs = messages.map((m, idx) => {
-        if (idx === messages.length - 1 && m.role === "user" && attachment) {
-          if (attachment.type === "image") {
-            return { role: "user", content: [{ type: "text", text: m.content || "صف هذه الصورة" }, { type: "image_url", image_url: { url: `data:${attachment.mimeType};base64,${attachment.data}` } }] };
-          }
-          if (attachment.type === "text") {
-            return { role: "user", content: `${m.content}\n\n[محتوى الملف ${attachment.name}]:\n${attachment.data}` };
-          }
-        }
-        return { role: m.role, content: m.content };
-      });
-
-      const headers = { "Content-Type": "application/json", "Authorization": `Bearer ${provider.key}` };
-      if (provider.id === "openrouter") { headers["HTTP-Referer"] = location.href; headers["X-Title"] = "AI Motion Studio"; }
-
-      const res = await fetchWithTimeout(provider.baseUrl, {
-        method: "POST", headers, body: JSON.stringify({ model: provider.model, messages: apiMsgs }), signal
+      const res = await fetchWithTimeout(PROXY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal
       }, timeoutMs);
+
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        const e = new Error(errData?.error?.message || errData?.message || `HTTP ${res.status}`);
+        const e = new Error(errData?.error?.message || errData?.error || errData?.message || `HTTP ${res.status}`);
         e.status = res.status; throw e;
       }
+
       const data = await res.json();
+      if (provider.type === "gemini") {
+        return data?.candidates?.[0]?.content?.parts?.[0]?.text || "مفيش رد نصي راجع.";
+      }
       return data?.choices?.[0]?.message?.content || "مفيش رد نصي راجع.";
     }
 
@@ -642,7 +610,6 @@
       throw new Error(`كل المزودين فشلوا:\n${errors.join("\n")}`);
     }
 
-    /* ====== Cached Health Check ====== */
     $("test-providers-btn").onclick = async () => {
       const now = Date.now();
       const fresh = PROVIDERS.every(p => now - providerHealth[p.id].lastChecked < HEALTH_CACHE_MS);
@@ -671,7 +638,6 @@
       updateProviderBadge();
     };
 
-    /* ====== Sessions Storage ====== */
     function loadSessions() {
       try { state.sessions = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { state.sessions = []; }
       if (!state.sessions.length) createSession();
@@ -716,7 +682,6 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${s.title.replace(/\s+/g, "_")}.md`; a.click();
     };
 
-    /* ====== Markdown Parser ====== */
     function escapeHtml(str) { return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
     function formatInline(text) {
       let s = escapeHtml(text);
@@ -773,7 +738,6 @@
       });
     });
 
-    /* ====== Rendering ====== */
     function renderChatFromSession(s) {
       chatEl.innerHTML = "";
       if (!s.messages.length) {
