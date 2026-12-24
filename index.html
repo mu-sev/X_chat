@@ -265,14 +265,12 @@
   <div class="modal" id="settings-modal">
     <div class="modal-card">
       <h3>الإعدادات و Health Monitor</h3>
-      <label>المزود الأساسي (5 مزودين عبر Proxy)</label>
+      <label>المزود الأساسي (3 مزودين عبر Proxy)</label>
       <select id="provider-select">
-        <option value="auto">🔄 تلقائي (استبعاد المتعطل)</option>
+        <option value="auto">🔄 تلقائي (OpenRouter ← Gemini 1 ← Gemini 2)</option>
         <option value="openrouter">OpenRouter</option>
-        <option value="requesty">Requesty</option>
-        <option value="apinex">Apinex</option>
-        <option value="tokenrouter">TokenRouter</option>
-        <option value="gemini">Gemini</option>
+        <option value="gemini">Gemini 1</option>
+        <option value="gemini2">Gemini 2</option>
       </select>
       <div class="test-bar">
         <button type="button" class="btn-mini" id="test-providers-btn">🧪 فحص المزودين (كاش 30ث)</button>
@@ -335,21 +333,19 @@
     const toolsBtn = $("tools-btn");
     const sendBtn = $("send-btn");
 
-    const STORAGE_KEY = "ai_studio_sessions_v2";
+    const STORAGE_KEY = "ai_studio_sessions_v3";
     const HEALTH_CACHE_MS = 30_000;
     const PROXY_URL = "https://ai-studio-proxy.mohamedthehamo14.workers.dev";
 
     const PROVIDERS = [
       { id: "openrouter", name: "OpenRouter", type: "openai", model: "google/gemini-2.5-flash" },
-      { id: "requesty", name: "Requesty", type: "openai", model: "google/gemini-2.5-flash" },
-      { id: "apinex", name: "Apinex", type: "openai", model: "gpt-4o-mini" },
-      { id: "tokenrouter", name: "TokenRouter", type: "openai", model: "gpt-4o-mini" },
-      { id: "gemini", name: "Gemini", type: "gemini", model: "gemini-2.5-flash" }
+      { id: "gemini", name: "Gemini 1", type: "gemini", model: "gemini-2.5-flash" },
+      { id: "gemini2", name: "Gemini 2", type: "gemini", model: "gemini-2.5-flash" }
     ];
 
     const DEFAULT_PROVIDER_MODELS = Object.fromEntries(PROVIDERS.map(p => [p.id, p.model]));
     let savedProviderModels = {};
-    try { savedProviderModels = JSON.parse(localStorage.getItem("ai_provider_models") || "{}"); } catch { savedProviderModels = {}; }
+    try { savedProviderModels = JSON.parse(localStorage.getItem("ai_provider_models_v3") || "{}"); } catch { savedProviderModels = {}; }
     PROVIDERS.forEach(p => {
       if (typeof savedProviderModels[p.id] === "string" && savedProviderModels[p.id].trim()) {
         p.model = savedProviderModels[p.id].trim();
@@ -361,7 +357,7 @@
     );
 
     const state = {
-      selectedProvider: localStorage.getItem("ai_provider") || "auto",
+      selectedProvider: localStorage.getItem("ai_provider_v3") || "auto",
       lastUsedProvider: "",
       timeoutSec: Number(localStorage.getItem("ai_timeout") || 18),
       theme: localStorage.getItem("ai_theme") || "aurora",
@@ -421,7 +417,7 @@
         p.model = val;
         nextModels[p.id] = val;
       });
-      localStorage.setItem("ai_provider_models", JSON.stringify(nextModels));
+      localStorage.setItem("ai_provider_models_v3", JSON.stringify(nextModels));
     }
 
     $("reset-models-btn").onclick = () => {
@@ -430,7 +426,7 @@
         const inp = $(`model_${p.id}`);
         if (inp) inp.value = p.model;
       });
-      localStorage.removeItem("ai_provider_models");
+      localStorage.removeItem("ai_provider_models_v3");
     };
 
     function classifyError(err) {
@@ -958,7 +954,7 @@
       state.typeSpeed = Number($("speed-input").value);
       state.maxContext = Number($("context-input").value) || 8;
       applyTheme($("theme-select").value);
-      localStorage.setItem("ai_provider", state.selectedProvider);
+      localStorage.setItem("ai_provider_v3", state.selectedProvider);
       localStorage.setItem("ai_timeout", String(state.timeoutSec));
       localStorage.setItem("ai_voice", state.voiceURI);
       localStorage.setItem("ai_rate", String(state.ttsRate));
